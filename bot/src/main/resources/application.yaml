@@ -1,0 +1,117 @@
+app:
+  telegram-token: ${TELEGRAM_TOKEN}
+  batch-size: 100
+  message-transport: http # "http"
+  fallback-transport: kafka # "http", "kafka"
+  cache-enabled: true
+  circuit-breaker:
+    failureratethreshold: 100
+    minimumrequiredcalls: 1
+    permittedcallsinhalfopenstate: 1
+    slidingwindowsize: 1
+    waitdurationinopenstate: 1s
+  http:
+    connect-timeout: 5000
+    read-timeout: 5000
+  rate-limiting:
+    limit-for-period: 100
+    limit-refresh-period: 1m
+  retry:
+    max-attempts: 3
+    wait-duration: 2000
+
+
+bot:
+  base-url: http://localhost:8080
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      httpCircuitBreaker:
+        registerHealthIndicator: true
+        failureRateThreshold: 50
+        minimumNumberOfCalls: 5
+        slidingWindowSize: 10
+        waitDurationInOpenState: 5s
+      kafkaCircuitBreaker:
+        registerHealthIndicator: true
+        failureRateThreshold: 50
+        minimumNumberOfCalls: 5
+        slidingWindowSize: 10
+        waitDurationInOpenState: 5s
+
+management:
+  server:
+    port: 8082
+  endpoints:
+    web:
+      exposure:
+        include: health, info, prometheus, metrics
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+      percentiles:
+        http.server.requests: 0.5, 0.95, 0.99
+    tags:
+      application: ${spring.application.name}
+  prometheus:
+    metrics:
+      export:
+        enabled: true
+
+spring:
+  application:
+    name: Bot
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${POSTGRES_DB}
+    username: ${POSTGRES_USER}
+    password: ${POSTGRES_PASSWORD}
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+  liquibase:
+    change-log: classpath:db.changelog-bot.yaml
+  profiles:
+    active: SQL
+  jackson:
+    serialization:
+      fail-on-empty-beans: false
+    deserialization:
+      fail-on-unknown-properties: false
+  cache:
+    type: redis
+    redis:
+      time-to-live: 600000
+      cache-null-values: false
+server:
+  port: 8080
+
+springdoc:
+  swagger-ui:
+    enabled: true
+    path: /swagger-ui
+kafka:
+  bootstrap-servers: localhost:9092
+  topics:
+    updates: link_updates
+    dlq: link_updates_dlq
+  consumer:
+    group-id: bot-group
+    auto-offset-reset: earliest
+    value-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
+    properties:
+      spring:
+        deserializer:
+          value:
+            delegate: org.springframework.kafka.support.serializer.JsonDeserializer
+        json:
+          trusted:
+            packages: java.util,java.lang,backend.academy.common.dto,backend.academy.scrapper.dto
+  producer:
+    key-serializer: org.apache.kafka.common.serialization.StringSerializer
+    value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+redis:
+  host: localhost
+  port: 6379
